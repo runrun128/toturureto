@@ -6,29 +6,24 @@
 <title>深夜凸ルーレット（さと用）</title>
 <style>
   :root { --bg:#0f1113; --panel:#16181a; --accent:#ffd84d; --muted:#9aa0a6; }
-  body { margin:0; font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; background:var(--bg); color:#eee; }
-  .wrap { display:flex; gap:20px; padding:18px; align-items:flex-start; max-width:1200px; margin:0 auto; }
-  .left { width:360px; background:var(--panel); border-radius:10px; padding:12px; box-shadow:0 6px 20px rgba(0,0,0,0.6); height: calc(100vh - 48px); overflow:auto; }
+  body { margin:0; font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; background:var(--bg); color:#eee; }
+  .wrap { display:flex; gap:20px; padding:18px; align-items:flex-start; max-width:1200px; margin:0 auto; flex-wrap:wrap; }
+  .left { width:360px; background:var(--panel); border-radius:10px; padding:12px; box-shadow:0 6px 20px rgba(0,0,0,0.6); max-height:calc(100vh - 48px); overflow:auto; }
   .right { flex:1; text-align:center; }
   h1 { font-size:20px; margin:0 0 10px 0; color:var(--accent); }
-  .person { display:flex; gap:8px; align-items:center; padding:6px 4px; border-radius:6px; margin-bottom:6px; background:rgba(255,255,255,0.02); }
-  .person input[type="checkbox"] { transform:scale(1.1); }
-  .person .name { flex:1; font-weight:600; }
-  .person select, .person input[type="text"] { font-size:13px; background:#222; border:1px solid #2b2b2b; color:#fff; padding:6px; border-radius:6px; }
-  .controls { margin-top:10px; display:flex; gap:8px; align-items:center; }
-  .btn { background:var(--accent); color:#111; border:none; padding:10px 16px; border-radius:8px; cursor:pointer; font-weight:700; }
-  .btn[disabled] { opacity:0.5; cursor:default; }
-  canvas { background: #0b0c0d; border-radius:50%; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
-  #result { margin-top:12px; font-size:20px; min-height:34px; }
-  .kakuhen { animation: kakuhenFlash 0.12s infinite alternate; }
-  @keyframes kakuhenFlash { from { filter: hue-rotate(0deg) saturate(1.2); } to { filter: hue-rotate(160deg) saturate(2); } }
-  .overlay { position:fixed; left:0; top:0; right:0; bottom:0; pointer-events:none; z-index:40; }
-  .emoji-fly { position:absolute; font-size:30px; will-change:transform,opacity; user-select:none; }
-  .cooldown { color:var(--muted); font-size:13px; margin-left:8px; }
-  .small { font-size:12px; color:var(--muted); }
-  .name-row { display:flex; gap:8px; align-items:center; width:100%; }
-  .img-preview { width:34px; height:34px; border-radius:6px; object-fit:cover; background:#222; border:1px solid #2b2b2b; }
-  footer { text-align:center;color:var(--muted); margin-top:12px;font-size:12px; }
+  canvas { max-width:100%; height:auto; background:#0b0c0d; border-radius:50%; box-shadow:0 10px 30px rgba(0,0,0,0.7); }
+
+  /* --- スマホ用調整 --- */
+  @media (max-width: 768px) {
+    .wrap { flex-direction:column; padding:10px; gap:12px; }
+    .left { width:100%; height:auto; max-height:none; }
+    .right { width:100%; }
+    h1 { font-size:18px; }
+    #result { font-size:16px; }
+    .btn { padding:8px 14px; font-size:14px; }
+  }
+</style>
+
 </style>
 </head>
 <body>
