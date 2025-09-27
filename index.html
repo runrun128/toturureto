@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>深夜凸ルーレット（さと用）</title>
+<style>
+  :root { --bg:#0f1113; --panel:#16181a; --accent:#ffd84d; --muted:#9aa0a6; }
+  body { margin:0; font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; background:var(--bg); color:#eee; }
+  .wrap { display:flex; gap:20px; padding:18px; align-items:flex-start; max-width:1200px; margin:0 auto; }
+  .left { width:360px; background:var(--panel); border-radius:10px; padding:12px; box-shadow:0 6px 20px rgba(0,0,0,0.6); height: calc(100vh - 48px); overflow:auto; }
+  .right { flex:1; text-align:center; }
+  h1 { font-size:20px; margin:0 0 10px 0; color:var(--accent); }
+  .person { display:flex; gap:8px; align-items:center; padding:6px 4px; border-radius:6px; margin-bottom:6px; background:rgba(255,255,255,0.02); }
+  .person input[type="checkbox"] { transform:scale(1.1); }
+  .person .name { flex:1; font-weight:600; }
+  .person select, .person input[type="text"] { font-size:13px; background:#222; border:1px solid #2b2b2b; color:#fff; padding:6px; border-radius:6px; }
+  .controls { margin-top:10px; display:flex; gap:8px; align-items:center; }
+  .btn { background:var(--accent); color:#111; border:none; padding:10px 16px; border-radius:8px; cursor:pointer; font-weight:700; }
+  .btn[disabled] { opacity:0.5; cursor:default; }
+  canvas { background: #0b0c0d; border-radius:50%; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
+  #result { margin-top:12px; font-size:20px; min-height:34px; }
+  .kakuhen { animation: kakuhenFlash 0.12s infinite alternate; }
+  @keyframes kakuhenFlash { from { filter: hue-rotate(0deg) saturate(1.2); } to { filter: hue-rotate(160deg) saturate(2); } }
+  .overlay { position:fixed; left:0; top:0; right:0; bottom:0; pointer-events:none; z-index:40; }
+  .emoji-fly { position:absolute; font-size:30px; will-change:transform,opacity; user-select:none; }
+  .cooldown { color:var(--muted); font-size:13px; margin-left:8px; }
+  .small { font-size:12px; color:var(--muted); }
+  .name-row { display:flex; gap:8px; align-items:center; width:100%; }
+  .img-preview { width:34px; height:34px; border-radius:6px; object-fit:cover; background:#222; border:1px solid #2b2b2b; }
+  footer { text-align:center;color:var(--muted); margin-top:12px;font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="left">
+    <h1>参加メンバー（チェックで対象）</h1>
+    <div id="peopleList"></div>
+
+    <div style="margin-top:10px;">
+      <div class="small">新しい名前を追加</div>
+      <div style="display:flex;gap:6px;margin-top:6px;">
+        <input id="addNameText" placeholder="名前" style="flex:1;padding:8px;border-radius:6px;background:#111;border:1px solid #222;color:#fff">
+        <select id="addEmoji" style="padding:8px;border-radius:6px;background:#111;color:#fff">
+          <option>🔥</option><option>💀</option><option>🎲</option><option>👺</option><option>⚡</option>
+          <option>🐺</option><option>😈</option><option>🎉</option>
+        </select>
+        <button class="btn" onclick="addPerson()">追加</button>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <div class="small">ルーレット設定</div>
+      <div style="margin-top:8px;">
+        <label><input id="showLabels" type="checkbox" checked> セクションに名前を表示</label><br>
+        <label style="display:inline-flex;align-items:center;gap:8px;margin-top:6px">クールタイム（秒）
+          <input id="cooldownSec" type="number" value="2" min="0" style="width:60px;margin-left:6px;padding:6px;border-radius:6px;background:#111;border:1px solid #222;color:#fff">
+        </label>
+      </div>
+    </div>
+
+    <footer>当選したらさとくんが家に来るよ！</footer>
+  </div>
+
+  <div class="right">
+    <h1>深夜凸ルーレット</h1>
+    <canvas id="wheel" width="520" height="520"></canvas><br>
+    <div class="controls" style="justify-content:center;">
+      <button id="spinBtn" class="btn" onclick="startSpin()">回す！</button>
+      <div class="cooldown" id="cooldownDisplay"></div>
+    </div>
+    <div id="result" class="small"></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<script>
+/* ---------- 初期メンバー ---------- */
+const DEFAULT_EMOJIS = ["🔥","💀","🎲","👺","⚡","🐺","😈","🎉"];
+let people = [
+  {name:"生徒会長", icon:"👑", img:"", include:true},
+  {name:"藤井", icon:"🎧", img:"", include:true},
+  {name:"市來", icon:"🎹", img:"", include:true},
+  {name:"野中", icon:"🎲", img:"", include:true},
+  {name:"福島", icon:"🎸", img:"", include:true},
+  {name:"やまひろ", icon:"🎯", img:"", include:true},
+  {name:"もりひろ", icon:"🎺", img:"", include:true},
+  {name:"もりかい", icon:"🥁", img:"", include:true},
+  {name:"つよし", icon:"🛡️", img:"", include:true},
+  {name:"さと（確変ゾーン）", icon:"🔥", img:"", include:true},
+  {name:"倉富", icon:"🎧", img:"", include:true}
+];
+
+/* ---------- UI: 人リストの表示 ---------- */
+const peopleListDiv = document.getElementById("peopleList");
+function renderPeopleControls() {
+  peopleListDiv.innerHTML = "";
+  people.forEach((p, idx) => {
+    const row = document.createElement("div");
+    row.className = "person";
+    row.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;width:100%;">
+        <input type="checkbox" class="includeChk" data-index="${idx}" ${p.include ? "checked":""}>
+        <div class="name" title="${p.name}">${escapeHtml(p.name)}</div>
+        <select class="iconSelect" data-index="${idx}">${DEFAULT_EMOJIS.map(e=> `<option ${p.icon===e?'selected':''}>${e}</option>`).join("")}</select>
+        <input class="imgUrlInput" data-index="${idx}" placeholder="画像URL（任意）" value="${p.img||''}" style="width:120px;">
+        <img class="img-preview" data-index="${idx}" src="${p.img||''}" alt="" onerror="this.style.visibility='hidden'">
+      </div>
+    `;
+    peopleListDiv.appendChild(row);
+  });
+
+  // イベント割当
+  document.querySelectorAll(".includeChk").forEach(el => el.onchange = (e) => {
+    const i = +e.target.dataset.index; people[i].include = e.target.checked; rebuildWheel();
+  });
+  document.querySelectorAll(".iconSelect").forEach(el => el.onchange = (e) => {
+    const i = +e.target.dataset.index; people[i].icon = e.target.value; rebuildWheel();
+  });
+  document.querySelectorAll(".imgUrlInput").forEach(el => el.onblur = (e) => {
+    const i = +e.target.dataset.index; people[i].img = e.target.value.trim();
+    const imgEl = document.querySelector(`img.img-preview[data-index='${i}']`);
+    if (people[i].img) { imgEl.src = people[i].img; imgEl.style.visibility='visible'; }
+    else { imgEl.src=''; imgEl.style.visibility='hidden'; }
+    preloadPersonImage(i);
+    rebuildWheel();
+  });
+}
+
+/* ---------- 追加ボタン ---------- */
+function addPerson() {
+  const name = document.getElementById("addNameText").value.trim();
+  if (!name) return alert("名前入れて！");
+  const icon = document.getElementById("addEmoji").value;
+  people.push({name, icon, img:"", include:true});
+  document.getElementById("addNameText").value = "";
+  renderPeopleControls();
+  rebuildWheel();
+}
+
+/* ---------- Canvas ルーレット 描画/回転ロジック ---------- */
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const center = {x: W/2, y: H/2};
+const radius = Math.min(W,H)/2 - 10;
+let currentAngle = 0; // 累積回転量（ラジアン）
+let spinning = false;
+let cooldownTimer = null;
+let cooldownRemaining = 0;
+
+const palette = ["#f94144","#f3722c","#f8961e","#f9844a","#f9c74f","#90be6d","#43aa8b","#4d908e","#577590","#277da1","#9d4edd"];
+
+/* 画像キャッシュ */
+function preloadPersonImage(index) {
+  const p = people[index];
+  if (!p.img) { p._img = null; p._imgLoaded = false; return; }
+  const im = new Image();
+  im.crossOrigin = "anonymous";
+  im.onload = () => { p._img = im; p._imgLoaded = true; rebuildWheel(); };
+  im.onerror = () => { p._img = null; p._imgLoaded = false; rebuildWheel(); };
+  im.src = p.img;
+}
+people.forEach((_,i)=> preloadPersonImage(i));
+
+function getIncluded() {
+  return people.filter(p => p.include);
+}
+
+function rebuildWheel() {
+  // 再描画（表示更新）
+  draw(currentAngle);
+  document.getElementById("spinBtn").disabled = getIncluded().length === 0 || spinning || cooldownRemaining > 0;
+}
+function draw(angle) {
+  ctx.clearRect(0,0,W,H);
+  const list = getIncluded();
+  if (list.length === 0) {
+    ctx.fillStyle = "#777"; ctx.font = "18px sans-serif";
+    ctx.fillText("参加者を選んでね", center.x - 70, center.y);
+    return;
+  }
+  const arc = 2*Math.PI / list.length;
+
+  // 回転させてから描く（ホイールを回す）
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.rotate(angle);
+  ctx.translate(-center.x, -center.y);
+
+  // セグメント描画
+  for (let i=0;i<list.length;i++) {
+    const start = i*arc;
+    const end = (i+1)*arc;
+    // 塗り
+    ctx.beginPath();
+    ctx.moveTo(center.x, center.y);
+    ctx.arc(center.x, center.y, radius, start, end, false);
+    ctx.closePath();
+    ctx.fillStyle = palette[i % palette.length];
+    ctx.fill();
+
+    // テキスト / 絵描画（セクション中心）
+    const mid = start + arc/2;
+    const x = center.x + Math.cos(mid) * (radius*0.60);
+    const y = center.y + Math.sin(mid) * (radius*0.60);
+
+    // 画像があれば描く（中央寄せ）
+    const p = list[i];
+    if (p._imgLoaded && p._img) {
+      const size = Math.min(64, radius*0.28);
+      ctx.save();
+      ctx.translate(x - size/2, y - size/2);
+      ctx.drawImage(p._img, 0, 0, size, size);
+      ctx.restore();
+    } else {
+      ctx.font = "26px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#111";
+      ctx.fillText(p.icon || "?", x, y);
+      if (document.getElementById("showLabels").checked) {
+        ctx.font = "14px sans-serif";
+        ctx.fillStyle = "#fff";
+        ctx.fillText(p.name, x, y + 30);
+      }
+    }
+  }
+
+  ctx.restore();
+
+  // ポインター（上部中央固定）
+  ctx.fillStyle = "#ffd84d";
+  ctx.beginPath();
+  ctx.moveTo(center.x, center.y - radius - 4);
+  ctx.lineTo(center.x - 18, center.y - radius + 26);
+  ctx.lineTo(center.x + 18, center.y - radius + 26);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/* ---------- スピン処理（当選を「見た目通り」に決める） ---------- */
+function startSpin() {
+  if (spinning || cooldownRemaining > 0) return;
+  const list = getIncluded();
+  if (list.length === 0) return alert("参加者がいないよ！");
+  spinning = true;
+  document.getElementById("spinBtn").disabled = true;
+  document.getElementById("result").innerText = "回してます...";
+
+  const arc = 2*Math.PI / list.length;
+  // ランダム当選インデックスを先に決める（公平）
+  const targetIndex = Math.floor(Math.random() * list.length);
+  // 中心角（セクション中心）
+  const targetMid = (targetIndex + 0.5) * arc;
+  // pointer is at -PI/2
+  const pointerAngle = -Math.PI/2;
+
+  // 現在の正規化角度
+  const base = currentAngle;
+  const normBase = ((base % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
+  // 我々が欲しい最終角度（wheel上で pointer が targetMid を指すように）
+  const desired = pointerAngle - targetMid;
+  // delta（正の回転量）を求める（常に右回転：正に増やす）
+  let delta = ((desired - normBase) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI);
+  // 追加回転（5〜8回転）
+  const extraRotations = (5 + Math.floor(Math.random()*4)) * 2*Math.PI;
+  const spinDelta = delta + extraRotations; // 最終的に base + spinDelta にする
+
+  // アニメーション
+  const duration = 4200 + Math.floor(Math.random()*900); // 4.2-5.1s
+  const startTime = performance.now();
+  const startAngle = base;
+  const endAngle = base + spinDelta;
+
+  function easeOutCubic(t){ return 1 - Math.pow(1-t, 3); }
+
+  function frame(now) {
+    const t = Math.min(1, (now - startTime) / duration);
+    const eased = easeOutCubic(t);
+    currentAngle = startAngle + (endAngle - startAngle) * eased;
+    draw(currentAngle);
+    if (t < 1) {
+      requestAnimationFrame(frame);
+    } else {
+      spinning = false;
+      // 正規化して当選者を取得
+      const winner = pickWinnerFromAngle(currentAngle);
+      announceWinner(winner);
+      // クールタイムを開始
+      startCooldown(Number(document.getElementById("cooldownSec").value || 1));
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ピッカーのロジック: pointerAngle 上にあるセクションを返す */
+function pickWinnerFromAngle(angle) {
+  const list = getIncluded();
+  if (list.length === 0) return null;
+  const arc = 2*Math.PI / list.length;
+  const pointerAngle = -Math.PI/2;
+  let angleOnWheel = pointerAngle - angle;
+  angleOnWheel = ((angleOnWheel % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI); // 0..2pi
+  const idx = Math.floor(angleOnWheel / arc) % list.length;
+  return list[idx];
+}
+
+/* 当選後表示と確変処理 */
+function announceWinner(person) {
+  if (!person) return;
+  const res = document.getElementById("result");
+  // 簡易に "さと" を含む名前を確変判定
+  const isKakuhen = person.name.includes("さと") || person.name.includes("さと（");
+  if (isKakuhen) {
+    res.innerText = `🔥 確変！ 当選： ${person.name} 🔥`;
+    document.body.classList.add("kakuhen");
+    doKakuhenChaos();
+  } else {
+    res.innerText = `当選： ${person.name}`;
+    document.body.classList.remove("kakuhen");
+  }
+}
+
+/* ---------- 確変（カオス）演出 ---------- */
+function doKakuhenChaos() {
+  // 音
+  try {
+    const a1 = new Audio("https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3");
+    a1.volume = 0.8; a1.play().catch(()=>{});
+  } catch(e){}
+
+  // 絵文字雨
+  const overlay = document.getElementById("overlay");
+  const count = 28;
+  for (let i=0;i<count;i++){
+    setTimeout(()=> {
+      const el = document.createElement("div");
+      el.className = "emoji-fly";
+      el.style.left = Math.random() * (window.innerWidth - 80) + "px";
+      el.style.top = window.innerHeight + "px";
+      const choices = ["🔥","💥","⚡","👺","🎉","野獣先輩","💀","😈"];
+      el.innerText = choices[Math.floor(Math.random()*choices.length)];
+      overlay.appendChild(el);
+      const dur = 1500 + Math.random()*1400;
+      el.animate([
+        { transform:`translateY(0) rotate(0deg)`, opacity:1 },
+        { transform:`translateY(-${500 + Math.random()*600}px) rotate(${720 + Math.random()*720}deg)`, opacity:0 }
+      ], { duration: dur, easing:"linear" });
+      setTimeout(()=> el.remove(), dur+50);
+    }, i * 80);
+  }
+
+  // ランダムテキストパネル
+  const panel = document.createElement("div");
+  panel.style.position="fixed";
+  panel.style.left="50%"; panel.style.top="50%";
+  panel.style.transform="translate(-50%,-50%)";
+  panel.style.padding="24px 32px";
+  panel.style.background="linear-gradient(90deg, rgba(255,200,80,0.95), rgba(255,80,120,0.95))";
+  panel.style.borderRadius="12px";
+  panel.style.zIndex=80;
+  panel.style.fontSize="26px";
+  panel.style.fontWeight="800";
+  panel.innerText = "確変ゾーン突入！";
+  document.body.appendChild(panel);
+  setTimeout(()=> { panel.remove(); document.body.classList.remove("kakuhen"); }, 4200);
+}
+
+/* ---------- クールタイム (秒) ---------- */
+function startCooldown(sec) {
+  cooldownRemaining = Math.max(0, Math.floor(Number(sec) || 0));
+  const display = document.getElementById("cooldownDisplay");
+  if (cooldownTimer) clearInterval(cooldownTimer);
+  if (cooldownRemaining <= 0) {
+    document.getElementById("spinBtn").disabled = false;
+    display.innerText = "";
+    rebuildWheel();
+    return;
+  }
+  document.getElementById("spinBtn").disabled = true;
+  display.innerText = `クールタイム： ${cooldownRemaining}s`;
+  cooldownTimer = setInterval(()=> {
+    cooldownRemaining--;
+    if (cooldownRemaining <= 0) {
+      clearInterval(cooldownTimer);
+      cooldownTimer = null;
+      display.innerText = "";
+      document.getElementById("spinBtn").disabled = false;
+      rebuildWheel();
+    } else {
+      display.innerText = `クールタイム： ${cooldownRemaining}s`;
+    }
+  }, 1000);
+}
+
+/* ---------- 助け：HTMLエスケープ ---------- */
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, (m)=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[m]); }
+
+/* ---------- 初期化 ---------- */
+renderPeopleControls();
+rebuildWheel();
+
+// preload person img when user typed (already called where appropriate)
+</script>
+</body>
+</html>
